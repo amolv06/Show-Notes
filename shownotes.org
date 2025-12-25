@@ -1,0 +1,106 @@
+#+TITLE: Creating a Mode Line
+#+PROPERTY: header-args :session none
+#+PROPERTY: header-args+ :results replace value drawer
+
+* Motivation
+
+The default Emacs mode line is somewhat cryptic. For instance, the first character indicates the encoding, presumably UTF. This is followed by a sequence of three characters. If the first two are dashes the buffer and the file match. If they do not match, they are stars. A read-only buffer is %* for a modified buffer, and %% otherwise. The third character is indicative of whether or not the directory of the current buffer is on a remote machine. No matter how long I've used the default mode line, I've never been able to internalize this. Furthermore, most of this information is unnecessary to me. In fact, this is how I feel about many of the elements on the default mode line.
+
+Other mode lines exist and are quite good. However, my needs are pretty basic. The goal for this is to write a basic mode line with just the information I need and want, but I also want it to be easy to add additional elements to the mode line, have the mode line modifiable by packages, have some degree of control over which segment of the mode line an element is placed in, and control which elements are displayed if there is too much information to fit on the mode line.
+
+
+* Goals
+
+The mode line should be split into three regions: left, middle and center. We should be able to manually assign the region an element goes into. Additionally, we should be able to assign a priority to each element in the mode line, with low-priority elements omitted if the mode line cannot fit all elements. Finally, we should be able to state whether the mode line element will be displayed only on active windows, inactive windows, or both. We will achieve these goals through an ALIST that associates each mode line element with a region, priority, and the type of window it should be displayed in. The mode line will be constructed from this ALIST.
+
+
+* The Elements I Want
+
++ Whether or not the buffer is associated with a file and whether or not the buffer is saved. This will be achieved through a red/yellow/green indicator.
++ EXWM input mode 
++ Buffer Name
++ Line and Column Number
++ What percent of the buffer we've scrolled down
++ Name of the Major Mode
+
+
+* Mode Line Construction
++ Mode Line constructs
++ Mode Line Formats
++ Force reloads
++ Active vs inactive mode line
++ format-mode-line
++ default mode line variables
+
+
+* Contents of the Mode Line
+
+The contents of the mode line are determined by the variable [[help:mode-line-format][mode-line-format]], which is expected to hold a data structure known as a mode line construct. This is a collection of lists, strings, and symbols which are assigned a particular meaning when interpreted by the mode line renderer. The [[help:format-mode-line][format-mode-line]] function evaluates a mode line construct and returns what that construct would render as a string.
+
+The mode line is only refreshed on certain events, such as a change in window configuration or active buffer. [[help:force-mode-line-update][force-mode-line-update]] refreshes the mode line for the current buffer. If the optional argument is non-nil the mode lines of all buffers are refreshed instead.
+
+
+* Strings as Mode Line Constructs
+
+As a mode line construct a string renders as itself, with the exception of when it is a %-constructs. %-constructs take on special meaning.
+
+#+begin_src emacs-lisp 
+  (format-mode-line "Hello world")
+#+end_src
+
+#+begin_src emacs-lisp
+  (format-mode-line "We are %c columns in on the line and %o of the way down the buffer.")
+#+end_src
+
+
+* Symbols as Mode Line Constructs
+
+As a mode line construct, a symbol renders on the mode line as the value it refers to, with the exception of when the symbols are 't' or 'nil', in which case they are ignored, or when the symbol has not been defined. %-constructs are not recognized when a symbol evaluates to a string.
+
+#+begin_src emacs-lisp
+  (let ((tmp-var "Symbol example"))
+    (format-mode-line 'tmp-var))
+#+end_src
+
+
+* Lists as Mode Line Constructs
+
+When a list is interpreted as a mode line construct, each element in the list is evaluated and the results concatenated.
+
+#+begin_src emacs-lisp
+  (let ((tmp-var (buffer-name)))
+    (format-mode-line (list tmp-var
+  			  (format " %d" (+ 2 2)))))
+#+end_src
+
+
+* Current Function Values in the Mode Line
+
+When mode-line-format is set to a value based on the result of a function call that function is evaluated only once, when the variable is initially set. The resulting value is what is actually passed to mode-line-format. This is not ideal if we need the mode line to display the result of a function that changes over the life of a buffer. To address this, we can use (:eval FORM) mode line construct. When the first element of a list is :eval then FORM is evaluated each time the mode line is redisplayed, so the mode line reflects the most current value of FORM.
+
+#+begin_src emacs-lisp :results none 
+  (setq mode-line-format (format-time-string "%I:%M:%S"))
+  (setq my-tmp-timer (run-with-timer 1 1 #'force-mode-line-update))
+#+end_src
+
+#+begin_src emacs-lisp :results none 
+  (setq mode-line-format '(:eval (format-time-string "%I:%M:%S")))
+  #+end_src
+
+#+begin_src emacs-lisp :results none 
+  (cancel-timer my-tmp-timer)
+  (setq mode-line-format (default-value 'mode-line-format))
+  #+end_src
+
+
+* Mode Line Text Properties
+
+The look and feel of mode line elements can be changed by modifying their text properties. A list passed to mode-line-format of the form (:propertize ELT PROPS), whose first element is the symbol :propertize, says to set the text properties PROPS to the mode line construct ELT.
+
+PROPS is a [[info:elisp#Property Lists][property list]] consisting of text property names and values. More information on text properties can be found in the [[info:elisp#Text Properties][manual]]. For our mode line the two text properties we will be interested in is the face property and the help-echo property. The face property allows us to change the way text is displayed (i.e. foreground/background color, bold, italics, etc), and the help-echo property specifies a message that is displayed in the echo area when the mouse hovers over the text in question.
+
+#+begin_src emacs-lisp :results none
+    (setq mode-line-format '(:propertize "FOO" face (:foreground "#FF5F5F")
+  				             help-echo "Mouseover message"))
+#+end_src
+
